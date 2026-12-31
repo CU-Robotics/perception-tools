@@ -7,5 +7,4 @@ __pycache__/
 *.png
 *.cameramodel
 
-!assets/icons/*.png
 !assets/models/*.cameramodel

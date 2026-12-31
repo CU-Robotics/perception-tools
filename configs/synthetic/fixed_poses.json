@@ -1,0 +1,89 @@
+{
+    "name": "fixed_poses",
+    "cameras": {
+        "left": "assets/models/basler_kowa_sample.cameramodel"
+    },
+    "poses": {
+        "type": "inline",
+        "items": [
+            {
+                "translation_m": [
+                    0,
+                    0,
+                    1
+                ],
+                "rotation": {
+                    "type": "euler",
+                    "yaw_deg": 0,
+                    "pitch_deg": 15,
+                    "roll_deg": 0
+                },
+                "icon": "1",
+                "team": "red"
+            },
+            {
+                "translation_m": [
+                    0,
+                    0,
+                    2
+                ],
+                "rotation": {
+                    "type": "euler",
+                    "yaw_deg": 30,
+                    "pitch_deg": 15,
+                    "roll_deg": 0
+                },
+                "icon": "3",
+                "team": "blue"
+            },
+            {
+                "translation_m": [
+                    0,
+                    0,
+                    4
+                ],
+                "rotation": {
+                    "type": "euler",
+                    "yaw_deg": -45,
+                    "pitch_deg": 15,
+                    "roll_deg": 0
+                },
+                "icon": "4",
+                "team": "red"
+            },
+            {
+                "translation_m": [
+                    0,
+                    0,
+                    6
+                ],
+                "rotation": {
+                    "type": "euler",
+                    "yaw_deg": 0,
+                    "pitch_deg": 15,
+                    "roll_deg": 0
+                },
+                "icon": "7",
+                "team": "blue"
+            }
+        ]
+    },
+    "sensor": {
+        "exposure_ev": [
+            0,
+            0
+        ],
+        "ambient": [
+            1,
+            1
+        ],
+        "led_gain": [
+            1,
+            1
+        ],
+        "speed_mps": [
+            0,
+            0
+        ]
+    }
+}

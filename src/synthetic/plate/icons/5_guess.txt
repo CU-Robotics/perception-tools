@@ -1,0 +1,13 @@
+# GUESS in the style of the official 3; replace when the real pattern is known
+XXXXXXXX
+XXXXXXXX
+XX......
+XX......
+XXXXXXX.
+XXXXXXXX
+......XX
+......XX
+......XX
+XX....XX
+XXXXXXXX
+.XXXXXX.
