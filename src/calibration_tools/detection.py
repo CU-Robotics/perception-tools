@@ -5,7 +5,7 @@ import ethz_apriltag2_python
 import hashlib
 import mrgingham
 from tqdm import tqdm
-from utilities import silence_stderr
+from utilities.cv import silence_stderr
 from dataclasses import dataclass
 from typing import Protocol, Literal, Union, Annotated
 from pydantic import BaseModel, Field

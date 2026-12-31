@@ -25,8 +25,36 @@ options:
 All mrcal command-line tools are available within the container, including uncertainty and cross-validation utilities.
 
 ## synthetic dataset creation
-You can generate training or evaluation images of armor plates with deterministic poses using blender (installed under `/opt/blender/blender`). The synthetic dataset generation tools use mrcal camera models directly and should provide representative images of your camera rig. Blender uses a pinhole camera so renders are first remapped using your desired projection model. **Generally a larger resolution than that of your physical camera is required to avoid excessive upsampling during this conversion**, though you can modify the render resolution depending on performance needs.
+Generates labeled images of the LED dot matrix armor plates, as seen by a calibrated camera rig. Blender renders each plate, mrcal applies the real lens model, and a sensor model adds motion blur, bloom, exposure, noise and demosaicing.
 ```
-$ ./scripts/synthesize_dataset --config <path-to-config>
+$ ./scripts/synthesize_dataset [--config CONFIG] [--stage all|bake|render|postprocess] [--jobs N]
 ```
-All manifests for synthetic datasets must comply with the specifications in `src/synthetic/common.py`. An example manifest is given under `configs/synthetic/default.json`. 
+Examples are in `configs/synthetic/`: `default.json` (12 random frames for a quick look), `fixed_poses.json` (chosen poses) and `train.json` (2000 random frames). All options are documented in `src/synthetic/common.py`. To match your robot, copy its models to `assets/models/` and list them under `cameras`; several cameras give synchronized views of the same scene.
+
+The result goes to `.scratch/synthetic/<name>/`; start with `preview.jpg`.
+* `dataset.yaml`, `images/`, `labels/`: YOLO dataset with hive's classes (blank, blue, red). Boxes cover the whole plate without its brackets.
+* `crops/<icon>/`: the same boxes cut out, for the icon classifier.
+* `annotations.jsonl`: per image, each plate's `T_cam_obj` (meters), distance, icon, box, and the corners of the LED border as PnP keypoints (top left, top right, bottom right, bottom left; `border_corners()` in `src/synthetic/plate/geometry.py` has their 3D positions).
+
+Pixel coordinates follow mrcal: **integer coordinates are pixel centers**. Only the YOLO files are relative to the image's edges, as that format requires.
+
+Exposure, light levels, blur, noise and backgrounds are applied after rendering. To change how they look for existing poses, edit `sensor` or `background`; exposure and light levels are drawn while baking, so run `--stage bake` and then `--stage postprocess`. Changing anything about poses, cameras or `render` needs all stages.
+
+**Speed:** set `"render": {"device": "OPTIX"}` to render on an NVIDIA GPU (needs `compose.nvidia.yaml`) and pass `--jobs 1`. On a laptop with an MX570 this took 17 s instead of 101 s for 60 stereo frames; postprocessing takes another 20 to 30 s.
+
+**Image edges:** splined lens models are erratic where the calibration images had no checkerboard. Random plates avoid those areas (`max_lens_stretch`), so a calibration that covers the whole image also gives a dataset that does.
+
+**Backgrounds:** set `background.paths` to pictures from your cameras without armor plates in them, or to `.hdr`/`.exr` panoramas. Without any, random shapes are drawn, which is fine for testing but not for training.
+
+**Icons:** `src/synthetic/plate/icons/*.txt`, one character per LED. 1, 3, 4 and 7 were read from DJI's footage. `2_guess` and `5_guess` are placeholders. To add one, write the text file or start from a picture:
+```
+$ python3 -m synthetic.plate.make_icon picture.png NAME
+```
+
+**What is and is not known:** plate dimensions come from the manufacturer's drawing, and the LED layout and glow were fitted to DJI's footage. LED centers are overexposed in that footage, so their true brightness is an estimate (`sensor.led_gain` varies it). The unlit plate is a guess. Color and exposure were fitted to photos of the legacy plates.
+
+**Checks:**
+```
+$ python3 -m unittest discover tests
+$ python3 -m synthetic.check_labels --config CONFIG   # after a run: rendered LEDs vs. labels
+```

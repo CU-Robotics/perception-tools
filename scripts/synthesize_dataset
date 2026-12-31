@@ -1,37 +1,62 @@
 #!/bin/bash
+
+# Overview:
+# Generate a labeled synthetic dataset of armor plates.
+#
+# Usage:
+#   ./scripts/synthesize_dataset [--config CONFIG] [--stage all|bake|render|postprocess] [--jobs N]
+#
+# --jobs is the number of blender processes. Tiles are small, so several at once keep the CPU busy.
+
 set -euo pipefail
 
-cd /workspace
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+export PYTHONPATH="$PWD/src"
 
-STAGE="${1:-all}"
-CONFIG="${2:-configs/synthetic/default.json}"
+CONFIG=configs/synthetic/default.json
+STAGE=all
+JOBS=4
 
-# read blender scene from config
-SCENE=$(python3 -c "from synthetic.common import get_config; print(str(get_config().scene))" --config "$CONFIG")
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config) CONFIG="${2:?--config needs a value}"; shift 2 ;;
+    --stage) STAGE="${2:?--stage needs a value}"; shift 2 ;;
+    --jobs) JOBS="${2:?--jobs needs a value}"; shift 2 ;;
+    *) echo "unknown argument: $1" >&2; exit 1 ;;
+  esac
+done
 
 bake() {
-    python3 -m synthetic.bake_poses --config "$CONFIG"
+  python3 -m synthetic.bake_poses --config "$CONFIG"
 }
 
 render() {
-    /opt/blender/blender -b "$SCENE" --python-exit-code 1 -P src/synthetic/render_pose.py -- --config "$CONFIG"
+  local run pids=() failed=0
+  run="$(python3 -c 'from synthetic.common import get_config; print(get_config().run_path())' --config "$CONFIG")"
+  rm -rf "${run:?}/tiles"
+  local threads=$(( ($(nproc) + JOBS - 1) / JOBS ))
+  for ((k = 0; k < JOBS; k++)); do
+    /opt/blender/blender -b --factory-startup --python-exit-code 1 --threads "$threads" \
+      -P src/synthetic/render_plates.py -- --run "$run" --shard "$k/$JOBS" \
+      >"$run/render_$k.log" 2>&1 &
+    pids+=($!)
+  done
+  for k in "${!pids[@]}"; do
+    if ! wait "${pids[$k]}"; then
+      echo "blender process $k failed, see $run/render_$k.log" >&2
+      tail -n 15 "$run/render_$k.log" >&2
+      failed=1
+    fi
+  done
+  return "$failed"
 }
 
 postprocess() {
-    python3 -m synthetic.postprocess --config "$CONFIG"
+  python3 -m synthetic.postprocess --config "$CONFIG"
 }
 
 case "$STAGE" in
-    all)
-        bake
-        render
-        postprocess
-        ;;
-    bake|render|postprocess)
-        "$STAGE"
-        ;;
-    *)
-        echo "Unknown stage: $STAGE" >&2
-        exit 1
-        ;;
+  all) bake; render; postprocess ;;
+  bake|render|postprocess) "$STAGE" ;;
+  *) echo "unknown stage: $STAGE" >&2; exit 1 ;;
 esac

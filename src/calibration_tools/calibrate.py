@@ -6,7 +6,7 @@ import mrcal
 from calibration_tools import mrcal_helpers
 from pydantic import TypeAdapter
 from pathlib import Path
-from utilities import gallery
+from utilities.cv import gallery
 from calibration_tools.detection import (
     Detection,
     DetectorConfig,

@@ -1,0 +1,13 @@
+# read from the DJI footage
+...XXX..
+..XXXX..
+.XXXXX..
+XXXXXX..
+XX.XXX..
+...XXX..
+...XXX..
+...XXX..
+...XXX..
+...XXX..
+...XXX..
+...XXX..
