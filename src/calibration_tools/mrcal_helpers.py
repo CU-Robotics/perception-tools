@@ -226,7 +226,7 @@ def solve(
     Rt_cam_ref = mrcal.Rt_from_rt(rt_cam_ref)
 
     NnewDistortions = mrcal.lensmodel_num_params(lensmodel) - intrinsics_data.shape[-1]
-    newDistortions = (np.random.random((2, NnewDistortions)) - 0.5) * 2.0 * 1e-6
+    newDistortions = (np.random.random((len(camera_names), NnewDistortions)) - 0.5) * 2.0 * 1e-6
     m = re.search("OPENCV([0-9]+)", lensmodel)
     if m:
         Nd = int(m.group(1))
