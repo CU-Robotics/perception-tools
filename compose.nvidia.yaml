@@ -1,5 +1,5 @@
 services:
-  calibration-tools:
+  synth:
     gpus: all
     environment:
       NVIDIA_VISIBLE_DEVICES: all

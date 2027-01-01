@@ -1,7 +1,14 @@
 # perception-tools
-Camera calibration and perception tools for CU Robotics' hive repository. Most tools must be run inside the `calibration-tools` docker service. Use a combination of the compose YAMLs when starting up the service:
-* `compose.x11.yaml`: Accommodate X11 displays (for `imshow` and other GUIs). Open a PR if you use wayland.
-* `compose.nvidia.yaml`: Mount an NVIDIA GPU for hardware acceleration. NVIDIA Container Toolkit required.
+Camera calibration and perception tools for CU Robotics' hive repository. Most tools must be run in one of two docker services:
+* `calibration-tools`: calibration only, and much smaller
+* `synth`: everything in `calibration-tools`, plus Blender and notebooks for synthetic data
+```
+$ docker compose up -d --build calibration-tools
+$ docker compose --profile synth up -d --build synth
+```
+Each command builds only what its service needs. Add more of the compose YAMLs with `-f`, after `-f compose.yaml`:
+* `compose.x11.yaml`: Let `calibration-tools` use X11 displays (for `imshow` and other GUIs). Open a PR if you use wayland.
+* `compose.nvidia.yaml`: Give `synth` an NVIDIA GPU for hardware acceleration. NVIDIA Container Toolkit required.
 
 ## multi-camera calibration 
 The collection process for calibration images is documented in hive under the `calibrate` Cargo feature. Inputs and outputs live under `.scratch/calibration/`:
@@ -36,7 +43,7 @@ options:
 All mrcal command-line tools are available within the container, including uncertainty and cross-validation utilities.
 
 ## synthetic dataset creation
-Generates labeled images of the LED dot matrix armor plates, as seen by a calibrated camera rig. Blender renders each plate, mrcal applies the real lens model, and a sensor model adds motion blur, bloom, exposure, noise and demosaicing.
+Generates labeled images of the LED dot matrix armor plates, as seen by a calibrated camera rig. Blender renders each plate, mrcal applies the real lens model, and a sensor model adds motion blur, bloom, exposure, noise and demosaicing. Runs in the `synth` service.
 ```
 $ ./scripts/synthesize_dataset [--config CONFIG] [--stage all|bake|render|postprocess] [--jobs N]
 ```

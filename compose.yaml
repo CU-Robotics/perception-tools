@@ -1,9 +1,24 @@
 services:
+  # calibration only
   calibration-tools:
     build:
       context: .
       dockerfile: Dockerfile
+      target: core
     container_name: calibration-tools
+    environment:
+      PYTHONPATH: /workspace/src
+    volumes:
+      - .:/workspace
+
+  # the above, plus Blender and notebooks. Only used with `--profile synth`
+  synth:
+    profiles: [synth]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: synth
+    container_name: calibration-tools-synth
     environment:
       PYTHONPATH: /workspace/src
     volumes:
