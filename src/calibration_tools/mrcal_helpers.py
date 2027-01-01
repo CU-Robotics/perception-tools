@@ -1,8 +1,29 @@
 import re
+import sys
+import time
 
 import mrcal
 import numpy as np
 import numpysane as nps
+
+"""
+This follows mrcal-calibrate-cameras (mrcal git 8e70c39c). Options of that tool that we don't have
+are fixed to its defaults.
+"""
+
+# --valid-intrinsics-region-parameters: uncertainty and stdev (both relative to the observed pixel
+# noise), mean error in pixels, observation count, distance (0 is infinity)
+VALID_REGION_UNCERTAINTY = 1
+VALID_REGION_MEAN = 0.5
+VALID_REGION_STDEV = 1.5
+VALID_REGION_COUNT = 3
+VALID_REGION_DISTANCE = 0
+
+
+def enough_points(observation) -> bool:
+    """mrcal.compute_chessboard_corners() drops boards with fewer visible corners than this"""
+    rows, cols = observation.shape[:2]
+    return np.count_nonzero(observation[..., 2] > 0) > 2 * min(rows, cols)
 
 
 def assemble_mrcal_observations(
@@ -47,7 +68,7 @@ def assemble_mrcal_observations(
             if det is None:
                 continue
 
-            if det.observation is None:
+            if det.observation is None or not enough_points(det.observation):
                 continue
 
             observations_this_frame.append(
@@ -276,6 +297,62 @@ def solve(
         imagepaths=imagepaths,
     )
 
+    # everything except the board's shape
+    mrcal.optimize(**optimization_inputs)
+
+    # final solve: the board may also be slightly bent
+    optimization_inputs["calobject_warp"] = np.zeros(2)
+    optimization_inputs["do_optimize_calobject_warp"] = True
     stats = mrcal.optimize(**optimization_inputs)
-    print("full solve RMS:", stats["rms_reproj_error__pixels"])
-    return optimization_inputs
+
+    return optimization_inputs, stats
+
+
+def make_report(optimization_inputs, stats) -> str:
+    observations = optimization_inputs["observations_board"]
+    num_points = observations[..., 0].size
+    residuals = stats["x"][: num_points * 2].reshape(-1, 2)
+    num_outliers = stats["Noutliers_board"]
+
+    return (
+        f"RMS reprojection error: {stats['rms_reproj_error__pixels']:.2f} pixels\n"
+        f"Worst residual (by measurement): {np.linalg.norm(residuals, axis=-1).max():.1f} pixels\n"
+        f"Noutliers: {num_outliers} out of {num_points} total points: "
+        f"{100 * num_outliers / num_points:.1f}% of the data\n"
+        f"calobject_warp = {optimization_inputs['calobject_warp']}\n"
+    )
+
+
+def make_models(optimization_inputs, stats) -> list[mrcal.cameramodel]:
+    """one model per camera, with the region where its intrinsics can be trusted"""
+    models = [
+        mrcal.cameramodel(optimization_inputs=optimization_inputs, icam_intrinsics=i)
+        for i in range(len(optimization_inputs["intrinsics"]))
+    ]
+
+    pixel_noise = np.std(
+        mrcal.measurements_board(optimization_inputs, x=stats["x"]).ravel()
+    )
+
+    for i, model in enumerate(models):
+        try:
+            model.valid_intrinsics_region(
+                mrcal.calibration._compute_valid_intrinsics_region(
+                    model,
+                    VALID_REGION_UNCERTAINTY * pixel_noise,
+                    VALID_REGION_MEAN,
+                    VALID_REGION_STDEV * pixel_noise,
+                    VALID_REGION_COUNT,
+                    VALID_REGION_DISTANCE,
+                )
+            )
+        except Exception as e:
+            print(f"WARNING: no valid-intrinsics region for camera {i}: {e}")
+
+    return models
+
+
+def make_note(report: str) -> str:
+    """comment for the top of a cameramodel file: how it was made, and how well it fits"""
+    command = " ".join(mrcal.shellquote(s) for s in sys.argv)
+    return f"generated on {time.strftime('%Y-%m-%d %H:%M:%S')} with   {command}\n{report}"

@@ -80,7 +80,7 @@ def main():
         imagepaths,
     ) = mrcal_helpers.assemble_mrcal_observations(batch.detections)
 
-    opt_inputs = mrcal_helpers.solve(
+    opt_inputs, stats = mrcal_helpers.solve(
         camera_names,
         used_frame_ids,
         observations,
@@ -92,17 +92,18 @@ def main():
         args.lensmodel,
     )
 
-    models = [
-        mrcal.cameramodel(optimization_inputs=opt_inputs, icam_intrinsics=icam)
-        for icam in range(len(camera_names))
-    ]
+    report = mrcal_helpers.make_report(opt_inputs, stats)
+    print(report)
+
+    models = mrcal_helpers.make_models(opt_inputs, stats)
+    note = mrcal_helpers.make_note(report)
 
     output_dir = project_path(MODELS_DIR) / batch.name
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for camera_name, model in zip(camera_names, models):
         output_path = output_dir / f"{camera_name}.cameramodel"
-        model.write(str(output_path))
+        model.write(str(output_path), note=note)
         print(f"wrote {output_path}")
 
 
