@@ -292,6 +292,15 @@ def gamma_correct(image: np.ndarray, gamma: float) -> np.ndarray:
     return cv2.blur(clahe.apply(image), (3, 3))
 
 
+def read_image(path: Path) -> np.ndarray:
+    image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+
+    if image is None:
+        raise RuntimeError(f"failed to read image: {path}")
+
+    return gamma_correct(image, 0.7)
+
+
 def camera_cache(detector_config: DetectorConfig, camera_root: Path) -> Path:
     # encode filename, size, and date modified
     parts = []
@@ -332,14 +341,8 @@ def process_camera_detections(
             partial_result = pickle.load(f)
 
         for frame_id, (path, observation) in partial_result.items():
-            image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-            image = gamma_correct(image, 0.7)
-
-            if image is None:
-                raise RuntimeError(f"failed to read image: {path}")
-
             result[frame_id] = Detection(
-                path=path, image=image, observation=observation
+                path=path, image=read_image(path), observation=observation
             )
 
         return result
@@ -349,8 +352,7 @@ def process_camera_detections(
     for path in tqdm(
         paths, total=len(paths), unit="images", desc=f"detecting... ({root})"
     ):
-        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-        image = gamma_correct(image, 0.7)
+        image = read_image(path)
 
         with silence_stderr():
             observation = detector.detect(image)

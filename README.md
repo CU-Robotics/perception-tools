@@ -4,23 +4,34 @@ Camera calibration and perception tools for CU Robotics' hive repository. Most t
 * `compose.nvidia.yaml`: Mount an NVIDIA GPU for hardware acceleration. NVIDIA Container Toolkit required.
 
 ## multi-camera calibration 
-The collection process for calibration images is documented in hive under the `calibrate` Cargo feature. Calibration batches should be placed under the `hive-calib` volume. Hive's `pull_batch` tool does this automatically.
+The collection process for calibration images is documented in hive under the `calibrate` Cargo feature. Inputs and outputs live under `.scratch/calibration/`:
+* `targets/`: YAML files that describe your calibration targets
+* `batches/`: image batches, copied from a robot by `scripts/pull_batch <robot-hostname>`
+* `models/<batch>/`: the resulting camera models, copied to a robot by `scripts/push_models <robot-hostname>`
+
+Run both scripts on your own machine, not in the container.
 ```
 $ python3 -m calibration_tools.calibrate -h
 
-usage: calibrate [-h] -t TARGET [-b BATCH] -f FOCAL_ESTIMATE [-d]
+usage: calibrate [-h] -t TARGET [-b BATCH] -f FOCAL_ESTIMATE [-l LENSMODEL] [-d]
 
 process hive calibration batch
 
 options:
   -h, --help            show this help message and exit
-  -t, --target TARGET   target name
-  -b, --batch BATCH     calibration batch name
+  -t, --target TARGET   name of the target's YAML file under
+                        .scratch/calibration/targets
+  -b, --batch BATCH     name of the batch under .scratch/calibration/batches (default:
+                        the latest)
   -f, --focal-estimate FOCAL_ESTIMATE
                         focal length estimate
+  -l, --lensmodel LENSMODEL
+                        full name of an mrcal lens model (default: LENSMODEL_OPENCV8)
   -d, --debug           enable debug features
 ```
-`TARGET` must name a YAML under `hive-calib` that completely specifies the geometry of your calibration target. Generally we should opt to use `strong_checkerboard`s. `FOCAL_ESTIMATE` specifies a preliminary estimate for the focal length in pixels and is required by the optimizer. You should use an existing calibration to seed this value.
+`TARGET` must name a YAML under `targets/` that completely specifies the geometry of your calibration target. Generally we should opt to use `strong_checkerboard`s. `FOCAL_ESTIMATE` specifies a preliminary estimate for the focal length in pixels and is required by the optimizer. You should use an existing calibration to seed this value.
+
+`LENSMODEL` is the lens model to fit. For the splined model that hive's Basler calibrations use, pass `-l LENSMODEL_SPLINED_STEREOGRAPHIC_order=3_Nx=30_Ny=18_fov_x_deg=120`. Splined models need images that cover the whole view, including the edges.
 
 All mrcal command-line tools are available within the container, including uncertainty and cross-validation utilities.
 

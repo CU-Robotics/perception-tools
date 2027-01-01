@@ -1,0 +1,63 @@
+#!/bin/bash
+
+# Overview:
+# This script pulls a camera calibration batch from the robot to your local
+# device. A calibration batch consists of a timestamped folder with subfolders
+# containing calibration images. Each subfolder is named after the camera with
+# which its images were taken (e.g., left or right). All images are numbered,
+# and any with matching numbers have been hardware-synchronized. Any batches
+# recorded using hive's calibrate feature are written under /tmp/calib so they
+# don't eat up disk space. You should pull a batch directly after recording it
+# if you want to keep it.
+#
+# Usage:
+#  ./pull_batch <robot-hostname> [batch-name]
+#
+# This script probes batches via ssh. You have to add yourself to the robot's
+# authorized keys via ssh-copy-id, otherwise ssh authorization will fail. The batch
+# name is simply the name of the folder under /tmp/calib (mounted under /calib in
+# the docker container) that you want to copy. You can omit the batch name and the
+# script will default to the most recent batch. The batch folder is copied to your
+# device under .scratch/calibration/batches in this repository.
+
+set -euo pipefail
+
+HOST="${1:?Usage: pull_batch <robot-hostname> [batch-name]}"
+ROBOT="robot@$HOST"
+BATCH_NAME="${2:-}"
+
+REMOTE_ROOT="/tmp/calib"
+LOCAL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.scratch/calibration/batches"
+
+# the container runs as root, so .scratch belongs to root if it was created there
+if ! mkdir -p "$LOCAL_ROOT" 2>/dev/null || [[ ! -w "$LOCAL_ROOT" ]]; then
+  scratch="${LOCAL_ROOT%/calibration/batches}"
+  echo "cannot write to $LOCAL_ROOT, fix its owner with:" >&2
+  echo "  sudo chown -R \"\$USER\" '$scratch'" >&2
+  exit 1
+fi
+
+if [[ -z "$BATCH_NAME" ]]; then
+  latest="$(
+    ssh "$ROBOT" \
+      "find '$REMOTE_ROOT' -maxdepth 1 -type d -name 'calib_*' | sort | tail -n 1"
+  )"
+
+  if [[ -z "$latest" ]]; then
+    echo "no calibration batches found on $HOST"
+    exit 1
+  fi
+
+  BATCH_NAME="$(basename "$latest")"
+fi
+
+remote_path="$REMOTE_ROOT/$BATCH_NAME"
+local_path="$LOCAL_ROOT/$BATCH_NAME"
+
+echo "pulling $BATCH_NAME from $HOST"
+
+rsync -av --progress \
+  "$ROBOT:$remote_path/" \
+  "$local_path/"
+
+echo "saved to $local_path"

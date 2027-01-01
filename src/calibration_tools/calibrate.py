@@ -1,44 +1,46 @@
-import cv2
-import numpy as np
-import yaml
 import argparse
+
+import cv2
 import mrcal
+import numpy as np
+
 from calibration_tools import mrcal_helpers
-from pydantic import TypeAdapter
-from pathlib import Path
+from calibration_tools.batch import Batch, add_batch_arguments, load_batch
+from calibration_tools.detection import Detection
 from utilities.cv import gallery
-from calibration_tools.detection import (
-    Detection,
-    DetectorConfig,
-    make_detector,
-    process_dataset_detections,
-)
+from utilities.paths import MODELS_DIR, project_path
 
-CAL_ROOT = Path("/hive-calib")
 
-if __name__ == "__main__":
-    # parse arguments
+DEFAULT_LENSMODEL = "LENSMODEL_OPENCV8"
+
+
+def lensmodel(name: str) -> str:
+    try:
+        has_core = mrcal.lensmodel_metadata_and_config(name)["has_core"]
+    except Exception:
+        has_core = False
+
+    # the solve is seeded with a focal length and image center
+    if not has_core:
+        raise argparse.ArgumentTypeError(f"unsupported mrcal lens model: {name}")
+    return name
+
+
+def show_detections(batch: Batch):
+    def debug_image(det: Detection) -> np.ndarray:
+        debug = batch.detector.draw_detection(det.image, det.observation)
+        return cv2.resize(debug, None, fx=0.5, fy=0.5)
+
+    for camera_name, camera_detections in batch.detections.items():
+        gallery(camera_name, camera_detections, debug_image)
+
+
+def main():
     parser = argparse.ArgumentParser(
         prog="calibrate",
         description="process hive calibration batch",
     )
-
-    parser.add_argument("-t", "--target", required=True, type=str, help="target name")
-
-    parser.add_argument(
-        "-b",
-        "--batch",
-        required=False,
-        # append to the calibration root directory
-        type=lambda path: CAL_ROOT.joinpath(path),
-        # pull latest batch if unspecified
-        default=max(
-            (path for path in CAL_ROOT.iterdir() if path.is_dir()),
-            key=lambda path: path.stat().st_mtime,
-        ).name,
-        help="calibration batch name",
-    )
-
+    add_batch_arguments(parser)
     parser.add_argument(
         "-f",
         "--focal-estimate",
@@ -46,39 +48,27 @@ if __name__ == "__main__":
         type=float,
         help="focal length estimate",
     )
-
+    parser.add_argument(
+        "-l",
+        "--lensmodel",
+        default=DEFAULT_LENSMODEL,
+        type=lensmodel,
+        help="full name of an mrcal lens model (default: %(default)s)",
+    )
     parser.add_argument(
         "-d",
         "--debug",
-        required=False,
         action="store_true",
         help="enable debug features",
     )
-
     args = parser.parse_args()
 
-    # load inputs
-    detector_config_adapter = TypeAdapter(DetectorConfig)
-    detector_config = detector_config_adapter.validate_python(
-        yaml.safe_load(CAL_ROOT.joinpath(args.target).read_text())
-    )
-    detector = make_detector(detector_config)
-
-    if not args.batch.exists() or not args.batch.is_dir():
-        raise ValueError("calibration batch name should specify a valid directory")
-
-    # process dataset
-    detections = process_dataset_detections(detector_config, detector, args.batch)
+    batch = load_batch(args)
 
     if args.debug:
+        show_detections(batch)
 
-        def debug_image(det: Detection) -> np.ndarray:
-            debug = detector.draw_detection(det.image, det.observation)
-            debug = cv2.resize(debug, None, fx=0.5, fy=0.5)
-            return debug
-
-        for camera_name, camera_detections in detections.items():
-            gallery(camera_name, camera_detections, debug_image)
+    print(f"lens model: {args.lensmodel}")
 
     # calibrate
     (
@@ -88,7 +78,7 @@ if __name__ == "__main__":
         indices_frame_camera,
         imagersizes,
         imagepaths,
-    ) = mrcal_helpers.assemble_mrcal_observations(detections)
+    ) = mrcal_helpers.assemble_mrcal_observations(batch.detections)
 
     opt_inputs = mrcal_helpers.solve(
         camera_names,
@@ -98,7 +88,8 @@ if __name__ == "__main__":
         imagersizes,
         imagepaths,
         args.focal_estimate,
-        detector.board,
+        batch.detector.board,
+        args.lensmodel,
     )
 
     models = [
@@ -106,11 +97,14 @@ if __name__ == "__main__":
         for icam in range(len(camera_names))
     ]
 
-    # keep calibrations under /tmp
-    output_dir = Path("/tmp/hive-models") / args.batch.name
+    output_dir = project_path(MODELS_DIR) / batch.name
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for camera_name, model in zip(camera_names, models):
         output_path = output_dir / f"{camera_name}.cameramodel"
         model.write(str(output_path))
         print(f"wrote {output_path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -6,7 +6,10 @@
 # Usage:
 #   ./push-models <robot-hostname> [batch-name]
 #
-# If batch-name is omitted, the latest calib_* batch under /tmp/hive-models is used.
+# Models go to config/<robot>/calibrations, where <robot> is read from robot_name.txt in the robot's
+# hive checkout. They replace models with the same name.
+#
+# If batch-name is omitted, the latest calib_* batch under .scratch/calibration/models is used.
 
 set -euo pipefail
 
@@ -14,8 +17,13 @@ HOST="${1:?Usage: push-models <robot-hostname> [batch-name]}"
 ROBOT="robot@$HOST"
 BATCH_NAME="${2:-}"
 
-REMOTE_ROOT="/home/robot/hive-rs/config/calibrations"
-LOCAL_ROOT="/tmp/hive-models"
+REMOTE_HIVE="/home/robot/hive-rs"
+LOCAL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.scratch/calibration/models"
+
+if [[ ! -d "$LOCAL_ROOT" ]]; then
+  echo "no models found under $LOCAL_ROOT"
+  exit 1
+fi
 
 if [[ -z "$BATCH_NAME" ]]; then
   latest="$(
@@ -51,9 +59,22 @@ if [[ "${#MODELS[@]}" -eq 0 ]]; then
   exit 1
 fi
 
-echo "pushing $BATCH_NAME to $HOST"
+if ! robot_name="$(ssh "$ROBOT" "cat '$REMOTE_HIVE/robot_name.txt'" | tr -d '[:space:]')" ||
+  [[ ! "$robot_name" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  echo "could not read a robot name from $HOST:$REMOTE_HIVE/robot_name.txt"
+  exit 1
+fi
 
-ssh "$ROBOT" "mkdir -p '$REMOTE_ROOT'"
+REMOTE_CONFIG="$REMOTE_HIVE/config/$robot_name"
+REMOTE_ROOT="$REMOTE_CONFIG/calibrations"
+
+# a missing config folder means the name is wrong, so don't create it
+if ! ssh "$ROBOT" "test -d '$REMOTE_CONFIG' && mkdir -p '$REMOTE_ROOT'"; then
+  echo "could not use $HOST:$REMOTE_ROOT, does $REMOTE_CONFIG exist?"
+  exit 1
+fi
+
+echo "pushing $BATCH_NAME to $HOST ($robot_name)"
 
 rsync -av --progress \
   "${MODELS[@]}" \

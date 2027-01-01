@@ -8,4 +8,3 @@ services:
       PYTHONPATH: /workspace/src
     volumes:
       - .:/workspace
-      - ~/hive-calib:/hive-calib
